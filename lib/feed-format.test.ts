@@ -10,6 +10,7 @@ import {
   toDelimited,
   toJsonl,
   validGtin,
+  variationTitle,
   type FeedRow,
 } from '@/modules/chatgpt-product-feed-for-shop/lib/feed-format'
 
@@ -130,5 +131,24 @@ describe('file names', () => {
     expect(contentTypeOf('products.csv.gz')).toBe('application/gzip')
     expect(contentTypeOf('products.csv')).toMatch(/^text\/csv/)
     expect(contentTypeOf('products.jsonl')).toMatch(/ndjson/)
+  })
+})
+
+describe('variationTitle', () => {
+  it('names every option after the listing', () => {
+    expect(variationTitle('Desk', 'Oak / 1600mm')).toBe('Desk - Oak / 1600mm')
+  })
+  it('shortens the listing name, never the options, when too long', () => {
+    const options = 'Seat Height & Backrest Tilt / Height Adjustable & Folding Arms / Black Bonded Leather / Black Back'
+    const title = variationTitle('Example Task Operator Chair with Raised Draughtsman Kit and Footring', options)
+    expect(title.length).toBeLessThanOrEqual(150)
+    expect(title.endsWith(` - ${options}`)).toBe(true)
+    expect(title.startsWith('Example Task Operator Chair')).toBe(true)
+  })
+  it('stays within the limit even when the options alone overrun it', () => {
+    expect(variationTitle('Desk', 'Very long option '.repeat(20)).length).toBeLessThanOrEqual(150)
+  })
+  it('is just the name with no options', () => {
+    expect(variationTitle('Desk', '')).toBe('Desk')
   })
 })

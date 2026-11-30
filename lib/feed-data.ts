@@ -31,6 +31,7 @@ import {
   clip,
   money,
   validGtin,
+  variationTitle,
   type FeedRow,
 } from '@/modules/chatgpt-product-feed-for-shop/lib/feed-format'
 import {
@@ -293,7 +294,7 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
       const onSale = isOnSale({ price: variant.price, salePrice: variant.salePrice }, config.enabledPriceTypes)
       const sale = onSale && variant.salePrice != null ? gross(variant.salePrice, taxClassId) : null
       const weight = weightOf(variant.weight, child.weight_unit)
-      const title = clip(variant.label ? `${parent.name} - ${variant.label}` : parent.name, TITLE_MAX)
+      const title = variationTitle(parent.name, variant.label)
       const gtin = validGtin(variant.barcode)
       const mpn = settings.mpnFromSku ? variant.sku?.trim() || undefined : undefined
       const hasOptions = Object.keys(variantDict).length > 0

@@ -61,6 +61,20 @@ export function clip(text: string, max: number): string {
   return head.replace(/[\s,;:\-]+$/, '')
 }
 
+/** A variation's title: the listing name, then every option picked. The options
+ *  are what tell one variation from the next, so where the whole thing runs past
+ *  the limit it is the listing name that gives up room, never an option. Only
+ *  options too long to leave any name at all are cut. */
+export function variationTitle(listingName: string, optionLabel: string, max: number = TITLE_MAX): string {
+  const name = listingName.replace(/\s+/g, ' ').trim()
+  const options = optionLabel.replace(/\s+/g, ' ').trim()
+  if (!options) return clip(name, max)
+  const tail = ` - ${options}`
+  const room = max - tail.length
+  if (room < 1) return clip(`${name}${tail}`, max)
+  return `${clip(name, room)}${tail}`
+}
+
 /** How many decimal places a currency is written with - two for GBP, none for
  *  JPY. The spec wants exactly the currency's own number. */
 export function currencyDigits(currency: string): number {
