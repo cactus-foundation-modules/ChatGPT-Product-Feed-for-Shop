@@ -18,6 +18,16 @@ export type CpfSettings = {
   returnWindowDays: number | null
   returnPolicyUrl: string | null
   adsEligible: boolean
+  /** ISO 3166-1 alpha-2. Empty and null send nothing. */
+  targetCountries: string[]
+  storeCountry: string | null
+  /** product-attributes-for-shop ids. Only these are ever sent. */
+  colorAttributeId: string | null
+  materialAttributeId: string | null
+  lengthAttributeId: string | null
+  widthAttributeId: string | null
+  heightAttributeId: string | null
+  descriptionAttributeIds: string[]
   lastFetchedAt: string | null
   lastFetchedItems: number | null
   lastFetchAgent: string | null
@@ -36,6 +46,14 @@ export const BLANK_SETTINGS: CpfSettings = {
   returnWindowDays: null,
   returnPolicyUrl: null,
   adsEligible: false,
+  targetCountries: [],
+  storeCountry: null,
+  colorAttributeId: null,
+  materialAttributeId: null,
+  lengthAttributeId: null,
+  widthAttributeId: null,
+  heightAttributeId: null,
+  descriptionAttributeIds: [],
   lastFetchedAt: null,
   lastFetchedItems: null,
   lastFetchAgent: null,
@@ -70,4 +88,18 @@ export function asHttpUrl(value: unknown): string | null {
   } catch {
     return null
   }
+}
+
+/** A two-letter country code, upper-cased, or null. "UK" is what people type
+ *  and GB is what the standard calls it. */
+export function asCountryCode(value: unknown): string | null {
+  const code = textOrNull(value)?.toUpperCase()
+  if (!code || !/^[A-Z]{2}$/.test(code)) return null
+  return code === 'UK' ? 'GB' : code
+}
+
+/** Country codes from a typed list, in order, without repeats. */
+export function asCountryList(value: unknown): string[] {
+  const parts = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,;]+/) : []
+  return [...new Set(parts.map(asCountryCode).filter((code): code is string => !!code))]
 }

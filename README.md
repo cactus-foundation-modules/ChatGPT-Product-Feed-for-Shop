@@ -12,7 +12,7 @@ Requires the **shop** and **shop-variations** modules.
 
 ## Where it lives
 
-**Settings > ChatGPT product feeds** - `/<admin>/config?tab=chatgpt-product-feeds`, behind `shop.manage`.
+**Settings > Shop > ChatGPT product feeds** - `/<admin>/config?tab=shop&sub=chatgpt-product-feeds`, behind `shop.manage`.
 
 ## The feed address
 
@@ -31,7 +31,9 @@ The key is minted on first open of the settings tab and can be replaced at any t
 
 ## What it sends
 
-`item_id`, `title`, `description`, `url`, `brand`, `seller_name`, `image_url`, `availability`, `price` on every row, plus where known: `sale_price`, `group_id`, `listing_has_variations`, `variant_dict`, `gtin` (check-digit validated), `mpn` (opt-in, from the SKU), `condition`, `product_category`, `weight` / `item_weight_unit`, `additional_image_urls`, `seller_url`, `accepts_returns`, `return_deadline_in_days`, `return_policy`, `is_ads_eligible`.
+`item_id`, `title`, `description`, `url`, `brand`, `seller_name`, `image_url`, `availability`, `price` on every row, plus where known: `sale_price`, `group_id`, `listing_has_variations`, `variant_dict`, `gtin` (check-digit validated), `mpn` (opt-in, from the SKU), `condition`, `product_category`, `weight` / `item_weight_unit`, `additional_image_urls`, `seller_url`, `accepts_returns`, `return_deadline_in_days`, `return_policy`, `is_ads_eligible`, `target_countries`, `store_country`.
+
+`color`, `material` and `dimensions` come from [Product Attributes for Shop](https://github.com/cactus-foundation-modules) (optional), from the attributes picked in settings. Each description also ends with the variation's options and any attributes ticked for it. No other attribute is read.
 
 Prices are VAT-inclusive whatever the storefront displays. Products with no photo, no brand or no price are held back and listed on the settings tab's **Check the feed**.
 
@@ -45,8 +47,11 @@ components/SettingsTab.tsx            Settings > ChatGPT product feeds
 lib/feed-data.ts                      rows from the shop and shop-variations
 lib/feed-format.ts                    CSV / TSV / JSONL rendering (pure)
 lib/row-parts.ts                      per-row judgement calls (pure)
+lib/attributes.ts                     reads the picked product attributes
+lib/attribute-fields.ts               colour, material, sizes, descriptions (pure)
 lib/settings.ts                       the cpf_settings row
 migrations/001_initial.sql            cpf_settings
+migrations/002_countries_and_attributes.sql
 ```
 
 Full documentation: [ChatGPT Product Feed on the Cactus wiki](https://github.com/usersaynoso/cactus-foundation/wiki/ChatGPT-Product-Feed).

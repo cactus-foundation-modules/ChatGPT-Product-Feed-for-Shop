@@ -4,6 +4,8 @@
 //
 // Spec: https://developers.openai.com/commerce/specs/file-upload/products
 
+import type { Dimensions } from '@/modules/chatgpt-product-feed-for-shop/lib/attribute-fields'
+
 export const AVAILABILITIES = ['in_stock', 'out_of_stock', 'pre_order', 'backorder', 'unknown'] as const
 export type Availability = (typeof AVAILABILITIES)[number]
 
@@ -36,6 +38,11 @@ export type FeedRow = {
   return_deadline_in_days?: number
   return_policy?: string
   is_ads_eligible?: boolean
+  target_countries?: string[]
+  store_country?: string
+  color?: string
+  material?: string
+  dimensions?: Dimensions
 }
 
 /** Column order for the delimited files. Fixed, so a diff of two days' feeds
@@ -45,6 +52,7 @@ export const COLUMNS: ReadonlyArray<keyof FeedRow> = [
   'price', 'sale_price', 'group_id', 'listing_has_variations', 'variant_dict', 'gtin', 'mpn',
   'condition', 'product_category', 'weight', 'item_weight_unit', 'additional_image_urls',
   'seller_url', 'accepts_returns', 'return_deadline_in_days', 'return_policy', 'is_ads_eligible',
+  'target_countries', 'store_country', 'color', 'material', 'dimensions',
 ]
 
 export const TITLE_MAX = 150
@@ -73,6 +81,15 @@ export function variationTitle(listingName: string, optionLabel: string, max: nu
   const room = max - tail.length
   if (room < 1) return clip(`${name}${tail}`, max)
   return `${clip(name, room)}${tail}`
+}
+
+/** A description with this row's own facts on the end. The facts are what set
+ *  one variation apart, so where both will not fit it is the shared text that
+ *  gives up room. */
+export function withDetails(description: string, details: readonly string[], max: number = DESCRIPTION_MAX): string {
+  if (details.length === 0) return clip(description, max)
+  const tail = clip(`${details.join('. ')}.`, Math.floor(max / 2))
+  return `${clip(description, max - tail.length - 1)} ${tail}`
 }
 
 /** How many decimal places a currency is written with - two for GBP, none for

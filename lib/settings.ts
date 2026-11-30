@@ -5,6 +5,8 @@ import { prisma } from '@/lib/db/prisma'
 import {
   BLANK_SETTINGS,
   asCondition,
+  asCountryCode,
+  asCountryList,
   asHttpUrl,
   asReturnWindow,
   textOrNull,
@@ -25,6 +27,14 @@ type SettingsRow = {
   return_window_days: number | null
   return_policy_url: string | null
   ads_eligible: boolean
+  target_countries: string[]
+  store_country: string | null
+  color_attribute_id: string | null
+  material_attribute_id: string | null
+  length_attribute_id: string | null
+  width_attribute_id: string | null
+  height_attribute_id: string | null
+  description_attribute_ids: string[]
   last_fetched_at: Date | null
   last_fetched_items: number | null
   last_fetch_agent: string | null
@@ -42,7 +52,9 @@ export async function getCpfSettings(): Promise<CpfSettings> {
   const rows = await prisma.$queryRaw<SettingsRow[]>`
     SELECT "enabled", "feed_token", "seller_name", "default_brand", "brand_from_supplier", "mpn_from_sku",
            "default_condition", "include_out_of_stock", "accepts_returns", "return_window_days",
-           "return_policy_url", "ads_eligible", "last_fetched_at", "last_fetched_items", "last_fetch_agent"
+           "return_policy_url", "ads_eligible", "target_countries", "store_country", "color_attribute_id",
+           "material_attribute_id", "length_attribute_id", "width_attribute_id", "height_attribute_id",
+           "description_attribute_ids", "last_fetched_at", "last_fetched_items", "last_fetch_agent"
     FROM "cpf_settings" WHERE "id" = 'singleton'
   `.catch(() => [] as SettingsRow[])
   const row = rows[0]
@@ -76,6 +88,14 @@ export async function getCpfSettings(): Promise<CpfSettings> {
     returnWindowDays: row.return_window_days,
     returnPolicyUrl: row.return_policy_url,
     adsEligible: row.ads_eligible,
+    targetCountries: row.target_countries,
+    storeCountry: row.store_country,
+    colorAttributeId: row.color_attribute_id,
+    materialAttributeId: row.material_attribute_id,
+    lengthAttributeId: row.length_attribute_id,
+    widthAttributeId: row.width_attribute_id,
+    heightAttributeId: row.height_attribute_id,
+    descriptionAttributeIds: row.description_attribute_ids,
     lastFetchedAt: row.last_fetched_at ? row.last_fetched_at.toISOString() : null,
     lastFetchedItems: row.last_fetched_items,
     lastFetchAgent: row.last_fetch_agent,
@@ -94,6 +114,14 @@ export type CpfSettingsPatch = {
   returnWindowDays?: number | string | null
   returnPolicyUrl?: string | null
   adsEligible?: boolean
+  targetCountries?: string
+  storeCountry?: string
+  colorAttributeId?: string | null
+  materialAttributeId?: string | null
+  lengthAttributeId?: string | null
+  widthAttributeId?: string | null
+  heightAttributeId?: string | null
+  descriptionAttributeIds?: string[]
 }
 
 /** Writes whichever fields the patch carries, normalised, in one statement. */
@@ -110,6 +138,14 @@ export async function updateCpfSettings(patch: CpfSettingsPatch): Promise<void> 
   if (patch.returnWindowDays !== undefined) sets.push(Prisma.sql`"return_window_days" = ${asReturnWindow(patch.returnWindowDays)}`)
   if (patch.returnPolicyUrl !== undefined) sets.push(Prisma.sql`"return_policy_url" = ${asHttpUrl(patch.returnPolicyUrl)}`)
   if (patch.adsEligible !== undefined) sets.push(Prisma.sql`"ads_eligible" = ${patch.adsEligible}`)
+  if (patch.targetCountries !== undefined) sets.push(Prisma.sql`"target_countries" = ${asCountryList(patch.targetCountries)}::text[]`)
+  if (patch.storeCountry !== undefined) sets.push(Prisma.sql`"store_country" = ${asCountryCode(patch.storeCountry)}`)
+  if (patch.colorAttributeId !== undefined) sets.push(Prisma.sql`"color_attribute_id" = ${textOrNull(patch.colorAttributeId)}`)
+  if (patch.materialAttributeId !== undefined) sets.push(Prisma.sql`"material_attribute_id" = ${textOrNull(patch.materialAttributeId)}`)
+  if (patch.lengthAttributeId !== undefined) sets.push(Prisma.sql`"length_attribute_id" = ${textOrNull(patch.lengthAttributeId)}`)
+  if (patch.widthAttributeId !== undefined) sets.push(Prisma.sql`"width_attribute_id" = ${textOrNull(patch.widthAttributeId)}`)
+  if (patch.heightAttributeId !== undefined) sets.push(Prisma.sql`"height_attribute_id" = ${textOrNull(patch.heightAttributeId)}`)
+  if (patch.descriptionAttributeIds !== undefined) sets.push(Prisma.sql`"description_attribute_ids" = ${patch.descriptionAttributeIds}::text[]`)
   if (sets.length === 0) return
   await prisma.$executeRaw`
     UPDATE "cpf_settings" SET ${Prisma.join(sets, ', ')}, "updated_at" = CURRENT_TIMESTAMP WHERE "id" = 'singleton'

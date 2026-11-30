@@ -32,6 +32,7 @@ import {
   money,
   validGtin,
   variationTitle,
+  withDetails,
   type FeedRow,
 } from '@/modules/chatgpt-product-feed-for-shop/lib/feed-format'
 import {
@@ -42,6 +43,8 @@ import {
   returnsOf,
   weightOf,
 } from '@/modules/chatgpt-product-feed-for-shop/lib/row-parts'
+import { attributeFieldsOf, detailsOf, selectedAttributeIds } from '@/modules/chatgpt-product-feed-for-shop/lib/attribute-fields'
+import { readAttributeValues } from '@/modules/chatgpt-product-feed-for-shop/lib/attributes'
 
 type ParentRow = {
   id: string
@@ -240,7 +243,15 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
       .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
       .map((m) => m.url)
 
+  // Only the attributes the owner picked are ever read.
+  const attributes = await readAttributeValues(
+    [...childIds, ...parentIds, ...standaloneIds],
+    selectedAttributeIds(settings),
+  )
+
   const shared = {
+    ...(settings.targetCountries.length > 0 ? { target_countries: settings.targetCountries } : {}),
+    ...(settings.storeCountry ? { store_country: settings.storeCountry } : {}),
     seller_name: sellerName,
     seller_url: siteUrl,
     condition: settings.defaultCondition,
@@ -302,7 +313,10 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
       const row = finish({
         item_id: variant.childProductId,
         title,
-        description,
+        description: withDetails(
+          description,
+          detailsOf(attributes, settings.descriptionAttributeIds, variant.childProductId, parent.id, variantDict),
+        ),
         url,
         brand: brandOf([variant.supplier, parent.supplier], settings),
         images: orderedImages(variant.imageUrls.length > 0 ? variant.imageUrls : parentImages, siteUrl),
@@ -316,6 +330,7 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
         ...(mpn ? { mpn } : {}),
         ...(productCategory ? { product_category: productCategory } : {}),
         ...(weight ? { weight: weight.weight, item_weight_unit: weight.unit } : {}),
+        ...attributeFieldsOf(attributes, settings, variant.childProductId, parent.id),
         ...returnsOf(resolveReturnable(variant.returnable, parent.returnable), settings),
         ...shared,
       }, withheld)
@@ -338,9 +353,12 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
     const row = finish({
       item_id: product.id,
       title: clip(product.name, TITLE_MAX),
-      description: descriptionOf(
-        { description: product.description, short_description: product.shortDescription, meta_description: product.metaDescription },
-        product.name,
+      description: withDetails(
+        descriptionOf(
+          { description: product.description, short_description: product.shortDescription, meta_description: product.metaDescription },
+          product.name,
+        ),
+        detailsOf(attributes, settings.descriptionAttributeIds, product.id),
       ),
       url: productUrl(siteUrl, product.slug, config.productUrlStyle),
       brand: brandOf([product.supplier], settings),
@@ -353,6 +371,7 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
       ...(mpn ? { mpn } : {}),
       ...(productCategory ? { product_category: productCategory } : {}),
       ...(weight ? { weight: weight.weight, item_weight_unit: weight.unit } : {}),
+      ...attributeFieldsOf(attributes, settings, product.id),
       ...returnsOf(resolveReturnable(null, product.returnable), settings),
       ...shared,
     }, withheld)

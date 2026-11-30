@@ -20,6 +20,15 @@ type Settings = {
   returnWindowDays: number | null
   returnPolicyUrl: string | null
   adsEligible: boolean
+  targetCountries: string[]
+  storeCountry: string | null
+  colorAttributeId: string | null
+  materialAttributeId: string | null
+  lengthAttributeId: string | null
+  widthAttributeId: string | null
+  heightAttributeId: string | null
+  descriptionAttributeIds: string[]
+  attributeChoices: Array<{ id: string; name: string; group: string | null }> | null
   lastFetchedAt: string | null
   lastFetchedItems: number | null
   lastFetchAgent: string | null
@@ -39,7 +48,23 @@ type Draft = {
   returnWindowDays: string
   returnPolicyUrl: string
   adsEligible: boolean
+  targetCountries: string
+  storeCountry: string
+  colorAttributeId: string
+  materialAttributeId: string
+  lengthAttributeId: string
+  widthAttributeId: string
+  heightAttributeId: string
+  descriptionAttributeIds: string[]
 }
+
+const FIELD_PICKERS = [
+  { key: 'colorAttributeId', label: 'Colour', tip: 'Should match the colour in the variation\u2019s main photo.' },
+  { key: 'materialAttributeId', label: 'Material', tip: 'What the product is mainly made of.' },
+  { key: 'widthAttributeId', label: 'Width', tip: null },
+  { key: 'lengthAttributeId', label: 'Depth or length', tip: 'OpenAI calls this length.' },
+  { key: 'heightAttributeId', label: 'Height', tip: null },
+] as const
 
 type Preview = {
   itemCount: number
@@ -81,6 +106,14 @@ function draftOf(s: Settings): Draft {
     returnWindowDays: s.returnWindowDays ? String(s.returnWindowDays) : '',
     returnPolicyUrl: s.returnPolicyUrl ?? '',
     adsEligible: s.adsEligible,
+    targetCountries: s.targetCountries.join(', '),
+    storeCountry: s.storeCountry ?? '',
+    colorAttributeId: s.colorAttributeId ?? '',
+    materialAttributeId: s.materialAttributeId ?? '',
+    lengthAttributeId: s.lengthAttributeId ?? '',
+    widthAttributeId: s.widthAttributeId ?? '',
+    heightAttributeId: s.heightAttributeId ?? '',
+    descriptionAttributeIds: s.descriptionAttributeIds,
   }
 }
 
@@ -98,6 +131,14 @@ function bodyOf(d: Draft) {
     returnWindowDays: d.returnWindowDays.trim() && days > 0 ? Math.min(days, 3650) : null,
     returnPolicyUrl: d.returnPolicyUrl,
     adsEligible: d.adsEligible,
+    targetCountries: d.targetCountries,
+    storeCountry: d.storeCountry,
+    colorAttributeId: d.colorAttributeId || null,
+    materialAttributeId: d.materialAttributeId || null,
+    lengthAttributeId: d.lengthAttributeId || null,
+    widthAttributeId: d.widthAttributeId || null,
+    heightAttributeId: d.heightAttributeId || null,
+    descriptionAttributeIds: d.descriptionAttributeIds,
   }
 }
 
@@ -206,6 +247,12 @@ export function ChatGptProductFeedSettingsTab() {
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft({ ...draft, [key]: value })
   const url = saved.feedUrls[format]
+  const choices = saved.attributeChoices
+  const choiceLabel = (c: { name: string; group: string | null }) => (c.group ? `${c.group}: ${c.name}` : c.name)
+  const toggleDescription = (id: string, on: boolean) => set(
+    'descriptionAttributeIds',
+    on ? [...draft.descriptionAttributeIds, id] : draft.descriptionAttributeIds.filter((x) => x !== id),
+  )
 
   return (
     <div>
@@ -343,6 +390,80 @@ export function ChatGptProductFeedSettingsTab() {
               <InfoTip>Marks every product as available to advertise. Leave it off if you are not running adverts there.</InfoTip>
             </label>
           </div>
+        </div>
+
+        <div className="card">
+          <div className="card-title">Countries</div>
+          <p className="field-hint" style={{ marginTop: 0 }}>
+            OpenAI lists both as required. Its specification currently names only US, CA and MX, and says
+            a standard file upload is treated as US whatever you put. Ask OpenAI what applies to your shop.
+          </p>
+          <div className="field">
+            <label>
+              Countries you sell to
+              <InfoTip>Two-letter codes, separated by commas, such as US, CA. Anything else is dropped when you save.</InfoTip>
+            </label>
+            <input type="text" value={draft.targetCountries} onChange={(e) => set('targetCountries', e.target.value)} />
+            <p className="field-hint">Empty sends nothing.</p>
+          </div>
+          <div className="field">
+            <label>
+              Your shop&rsquo;s country
+              <InfoTip>One two-letter code. UK is saved as GB, its standard code.</InfoTip>
+            </label>
+            <input type="text" value={draft.storeCountry} maxLength={2} onChange={(e) => set('storeCountry', e.target.value)} />
+            <p className="field-hint">Empty sends nothing.</p>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="card-title">Extra product details</div>
+          {choices === null ? (
+            <p className="field-hint" style={{ marginTop: 0 }}>
+              Install Product Attributes for Shop to send colour, material, sizes and other details.
+            </p>
+          ) : (
+            <>
+              <p className="field-hint" style={{ marginTop: 0 }}>
+                Pick which of your product attributes fill each one. A variation uses its own value, or the
+                listing&rsquo;s where the listing has just one.
+              </p>
+              {FIELD_PICKERS.map((picker) => (
+                <div className="field" key={picker.key}>
+                  <label>
+                    {picker.label}
+                    {picker.tip && <InfoTip>{picker.tip}</InfoTip>}
+                  </label>
+                  <select value={draft[picker.key]} onChange={(e) => set(picker.key, e.target.value)}>
+                    <option value="">Don&rsquo;t send</option>
+                    {choices.map((c) => <option key={c.id} value={c.id}>{choiceLabel(c)}</option>)}
+                  </select>
+                </div>
+              ))}
+              <p className="field-hint">
+                Sizes need a number and a unit, such as 160cm, and at least two of the three, or none are sent.
+              </p>
+              <div className="field">
+                <label>Add to each description</label>
+                <p className="field-hint" style={{ marginTop: 0 }}>
+                  Each variation&rsquo;s chosen options are always added. Tick any other details to add too.
+                  Leave private ones, such as costs, unticked: what you tick is published.
+                </p>
+                <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 6, padding: '0.5rem' }}>
+                  {choices.map((c) => (
+                    <label className="settings-check" key={c.id}>
+                      <input
+                        type="checkbox"
+                        checked={draft.descriptionAttributeIds.includes(c.id)}
+                        onChange={(e) => toggleDescription(c.id, e.target.checked)}
+                      />
+                      <span>{choiceLabel(c)}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="card">
