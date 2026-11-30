@@ -74,6 +74,9 @@ type Preview = {
   withheldCounts: Record<'no-image' | 'no-brand' | 'no-price', number>
   withheld: Array<{ id: string; title: string; reason: 'no-image' | 'no-brand' | 'no-price' }>
   sample: Array<Record<string, unknown>>
+  query?: string
+  matchCount?: number
+  matches?: Array<Record<string, unknown>>
 }
 
 const FORMAT_LABELS: Record<FeedFile, string> = {
@@ -159,6 +162,7 @@ export function ChatGptProductFeedSettingsTab() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewBusy, setPreviewBusy] = useState(false)
   const [previewErr, setPreviewErr] = useState('')
+  const [lookup, setLookup] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -225,11 +229,12 @@ export function ChatGptProductFeedSettingsTab() {
     } catch { /* the box is selectable as a fallback */ }
   }, [])
 
-  const runPreview = useCallback(async () => {
+  const runPreview = useCallback(async (query: string) => {
     setPreviewBusy(true)
     setPreviewErr('')
     try {
-      const res = await fetch(`${API_BASE}/preview`)
+      const q = query.trim()
+      const res = await fetch(`${API_BASE}/preview${q ? `?q=${encodeURIComponent(q)}` : ''}`)
       const data = await res.json().catch(() => null) as (Preview & { error?: string }) | null
       if (!res.ok || !data) {
         setPreviewErr(data?.error ?? 'Could not build the feed.')
@@ -253,7 +258,6 @@ export function ChatGptProductFeedSettingsTab() {
     'descriptionAttributeIds',
     on ? [...draft.descriptionAttributeIds, id] : draft.descriptionAttributeIds.filter((x) => x !== id),
   )
-
   return (
     <div>
       <p className="field-hint" style={{ marginBottom: '1rem' }}>
@@ -446,7 +450,9 @@ export function ChatGptProductFeedSettingsTab() {
               <div className="field">
                 <label>Add to each description</label>
                 <p className="field-hint" style={{ marginTop: 0 }}>
-                  Each variation&rsquo;s chosen options are always added. Tick any other details to add too.
+                  Each variation&rsquo;s own options, and every option its listing offers, are always added at the
+                  start, so ChatGPT can see a chair comes with or without arms from any one of its variations.
+                  Tick any other details to add too.
                   Leave private ones, such as costs, unticked: what you tick is published.
                 </p>
                 <div style={{ maxHeight: 260, overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 6, padding: '0.5rem' }}>
@@ -504,10 +510,24 @@ export function ChatGptProductFeedSettingsTab() {
           <div className="card-title">Check the feed</div>
           <p className="field-hint" style={{ marginTop: 0 }}>
             Builds the feed as ChatGPT would get it, from saved settings, and lists anything left out.
+            Type part of a product&rsquo;s name to read exactly what ChatGPT is told about it.
           </p>
-          <button type="button" className="btn" onClick={() => void runPreview()} disabled={previewBusy}>
-            {previewBusy ? 'Building…' : 'Check the feed'}
-          </button>
+          <form
+            onSubmit={(e) => { e.preventDefault(); void runPreview(lookup) }}
+            style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}
+          >
+            <input
+              type="search"
+              value={lookup}
+              placeholder="Product name (optional)"
+              aria-label="Product to look up"
+              onChange={(e) => setLookup(e.target.value)}
+              style={{ flex: '1 1 14rem', minWidth: 0 }}
+            />
+            <button type="submit" className="btn" disabled={previewBusy}>
+              {previewBusy ? 'Building…' : 'Check the feed'}
+            </button>
+          </form>
           {previewErr && <div className="alert alert-danger" style={{ marginTop: '0.75rem' }}>{previewErr}</div>}
           {preview && (
             <div style={{ marginTop: '0.75rem' }}>
@@ -532,6 +552,20 @@ export function ChatGptProductFeedSettingsTab() {
                 </>
               ) : (
                 <p className="field-hint">Nothing left out.</p>
+              )}
+              {preview.query && (
+                <details open style={{ marginTop: '0.75rem' }}>
+                  <summary>
+                    {preview.matchCount
+                      ? `${preview.matchCount} matching “${preview.query}”${(preview.matches?.length ?? 0) < preview.matchCount ? `, first ${preview.matches?.length} shown` : ''}`
+                      : `Nothing in the feed matches “${preview.query}”. It may be left out above, hidden, or out of stock.`}
+                  </summary>
+                  {(preview.matches?.length ?? 0) > 0 && (
+                    <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: '0.8rem' }}>
+                      {JSON.stringify(preview.matches, null, 2)}
+                    </pre>
+                  )}
+                </details>
               )}
               {preview.sample.length > 0 && (
                 <details style={{ marginTop: '0.75rem' }}>

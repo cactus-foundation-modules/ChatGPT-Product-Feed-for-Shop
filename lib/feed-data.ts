@@ -45,6 +45,7 @@ import {
 } from '@/modules/chatgpt-product-feed-for-shop/lib/row-parts'
 import { attributeFieldsOf, detailsOf, selectedAttributeIds } from '@/modules/chatgpt-product-feed-for-shop/lib/attribute-fields'
 import { readAttributeValues } from '@/modules/chatgpt-product-feed-for-shop/lib/attributes'
+import { addonsText, choicesText, listingChoices, selectedText } from '@/modules/chatgpt-product-feed-for-shop/lib/listing-choices'
 
 type ParentRow = {
   id: string
@@ -271,19 +272,37 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
     const description = descriptionOf(parent, parent.name)
     const productCategory = categoryOf(parent.id, parent.master_category_id)
 
-    for (const variant of payload.variants) {
-      if (!variant.enabled) continue
+    // First pass: every variation that will be offered, priced. The second
+    // pass needs the whole set, because each row describes its siblings too.
+    const offered = payload.variants.flatMap((variant) => {
+      if (!variant.enabled) return []
       const child = childById.get(variant.childProductId)
-      if (!child || child.status !== 'ACTIVE') continue
-
+      if (!child || child.status !== 'ACTIVE') return []
       const availability = availabilityOf({
         trackInventory: variant.trackInventory,
         stockCount: variant.stockCount,
         outOfStockBehaviour: child.out_of_stock_behaviour,
         isPreOrder: child.is_pre_order,
       })
-      if (!keep(availability)) continue
+      if (!keep(availability)) return []
+      const taxClassId = child.tax_class_id ?? parent.tax_class_id
+      const price = gross(variant.price, taxClassId)
+      const onSale = isOnSale({ price: variant.price, salePrice: variant.salePrice }, config.enabledPriceTypes)
+      const saleRaw = onSale && variant.salePrice != null ? gross(variant.salePrice, taxClassId) : null
+      const sale = saleRaw != null && saleRaw > 0 && saleRaw < price ? saleRaw : null
+      return [{ variant, child, availability, price, sale }]
+    })
 
+    // What the listing as a whole offers, at what the shopper would pay today.
+    const listingText = [
+      choicesText(
+        listingChoices(payload.options, offered.map((o) => ({ optionValueIds: o.variant.optionValueIds, price: o.sale ?? o.price }))),
+        currency,
+      ),
+      addonsText(payload.addons.map((a) => ({ type: a.type, label: a.label, required: a.required, choices: a.config.choices }))),
+    ]
+
+    for (const { variant, child, availability, price, sale } of offered) {
       const variantDict: Record<string, string> = {}
       for (const option of payload.options) {
         const value = option.values.find((v) => variant.optionValueIds.includes(v.id))
@@ -300,10 +319,6 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
         ? `${productUrl(siteUrl, parent.slug, config.productUrlStyle)}?${query}`
         : productUrl(siteUrl, child.slug, config.productUrlStyle)
 
-      const taxClassId = child.tax_class_id ?? parent.tax_class_id
-      const price = gross(variant.price, taxClassId)
-      const onSale = isOnSale({ price: variant.price, salePrice: variant.salePrice }, config.enabledPriceTypes)
-      const sale = onSale && variant.salePrice != null ? gross(variant.salePrice, taxClassId) : null
       const weight = weightOf(variant.weight, child.weight_unit)
       const title = variationTitle(parent.name, variant.label)
       const gtin = validGtin(variant.barcode)
@@ -313,17 +328,17 @@ export async function buildFeed(siteUrl: string): Promise<FeedBuild> {
       const row = finish({
         item_id: variant.childProductId,
         title,
-        description: withDetails(
-          description,
-          detailsOf(attributes, settings.descriptionAttributeIds, variant.childProductId, parent.id, variantDict),
-        ),
+        description: withDetails(description, [], DESCRIPTION_MAX, [
+          selectedText(detailsOf(attributes, settings.descriptionAttributeIds, variant.childProductId, parent.id, variantDict)),
+          ...listingText,
+        ]),
         url,
         brand: brandOf([variant.supplier, parent.supplier], settings),
         images: orderedImages(variant.imageUrls.length > 0 ? variant.imageUrls : parentImages, siteUrl),
         availability,
         amount: price,
         price: money(price, currency),
-        ...(sale != null && sale > 0 && sale < price ? { sale_price: money(sale, currency) } : {}),
+        ...(sale != null ? { sale_price: money(sale, currency) } : {}),
         group_id: parent.id,
         ...(hasOptions ? { listing_has_variations: true, variant_dict: variantDict } : {}),
         ...(gtin ? { gtin } : {}),

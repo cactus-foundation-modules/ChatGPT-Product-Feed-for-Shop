@@ -57,7 +57,6 @@ export const COLUMNS: ReadonlyArray<keyof FeedRow> = [
 
 export const TITLE_MAX = 150
 export const DESCRIPTION_MAX = 5000
-
 /** Cuts text to `max` characters, at a word boundary where one is close, with
  *  no trailing punctuation left dangling. */
 export function clip(text: string, max: number): string {
@@ -83,13 +82,24 @@ export function variationTitle(listingName: string, optionLabel: string, max: nu
   return `${clip(name, room)}${tail}`
 }
 
-/** A description with this row's own facts on the end. The facts are what set
- *  one variation apart, so where both will not fit it is the shared text that
- *  gives up room. */
-export function withDetails(description: string, details: readonly string[], max: number = DESCRIPTION_MAX): string {
-  if (details.length === 0) return clip(description, max)
-  const tail = clip(`${details.join('. ')}.`, Math.floor(max / 2))
-  return `${clip(description, max - tail.length - 1)} ${tail}`
+/** A description led by this row's own facts, then what the listing offers,
+ *  then the shop's own text. The facts go first because they are what an
+ *  assistant is asked about ("does it have arms?") and what sets one row apart
+ *  from its siblings, and a reader that only takes the opening of a long
+ *  description must still see them. Where everything will not fit, it is the
+ *  shared prose that gives up room; the facts may take up to half. */
+export function withDetails(
+  description: string,
+  details: readonly string[],
+  max: number = DESCRIPTION_MAX,
+  extra: readonly string[] = [],
+): string {
+  const facts = details.length > 0 ? `${details.join('. ')}.` : ''
+  const lead = [facts, ...extra].map((part) => part.trim()).filter(Boolean).join(' ')
+  if (!lead) return clip(description, max)
+  const head = clip(lead, Math.floor(max / 2))
+  const body = clip(description, max - head.length - 1)
+  return body ? `${head} ${body}` : head
 }
 
 /** How many decimal places a currency is written with - two for GBP, none for
