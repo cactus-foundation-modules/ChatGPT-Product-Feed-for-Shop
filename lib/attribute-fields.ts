@@ -6,7 +6,12 @@
 // than tidied into a guess.
 
 /** One attribute as one product answers it. */
-export type AttributeAnswer = { label: string; values: string[] }
+export type AttributeAnswer = {
+  label: string
+  values: string[]
+  /** The label is the name this product shows the attribute under. */
+  renamed?: boolean
+}
 
 /** product id -> attribute id -> that product's answer. */
 export type AttributeValues = Map<string, Map<string, AttributeAnswer>>
@@ -121,9 +126,14 @@ export function detailsOf(
   const named = new Set(Object.keys(options).map((name) => name.toLowerCase()))
   for (const id of attributeIds) {
     const answer = answerFor(all, id, productId, listingId)
-    if (!answer || named.has(answer.label.toLowerCase())) continue
-    named.add(answer.label.toLowerCase())
-    facts.push(`${answer.label}: ${answer.values.join(', ')}`)
+    if (!answer) continue
+    // Say it the way the product page does. A variation's values carry no name
+    // of their own, so the listing's applies to them.
+    const label = [all.get(productId)?.get(id), listingId ? all.get(listingId)?.get(id) : undefined]
+      .find((a) => a?.renamed)?.label ?? answer.label
+    if (named.has(label.toLowerCase())) continue
+    named.add(label.toLowerCase())
+    facts.push(`${label}: ${answer.values.join(', ')}`)
   }
   return facts
 }

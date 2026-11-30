@@ -64,6 +64,13 @@ describe('row fields', () => {
     })
     expect(selectedAttributeIds(selection)).not.toContain('cost')
   })
+  it('uses the name the product page shows, from the listing if need be', () => {
+    const named: AttributeValues = new Map([
+      ['child', new Map([['h', { label: 'Height (spec)', values: ['73cm'] }]])],
+      ['listing', new Map([['h', { label: 'Height', values: [], renamed: true }]])],
+    ])
+    expect(detailsOf(named, ['h'], 'child', 'listing')).toEqual(['Height: 73cm'])
+  })
   it('lists the options first and does not repeat one as an attribute', () => {
     expect(detailsOf(values, ['col', 'h'], 'child', 'listing', { colour: 'Oak' }))
       .toEqual(['colour: Oak', 'Overall Height: 730mm'])

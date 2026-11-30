@@ -66,7 +66,9 @@ const Patch = z.object({
   lengthAttributeId: AttributeId.nullable().optional(),
   widthAttributeId: AttributeId.nullable().optional(),
   heightAttributeId: AttributeId.nullable().optional(),
-  descriptionAttributeIds: z.array(AttributeId).max(40).optional(),
+  // No limit of OpenAI's or ours on how many: the description's own length is
+  // what bounds them. This only turns away a nonsense payload.
+  descriptionAttributeIds: z.array(AttributeId).max(2000).optional(),
 }).strict()
 
 export async function PATCH(request: Request) {

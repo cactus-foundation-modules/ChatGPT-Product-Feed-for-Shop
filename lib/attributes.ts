@@ -10,6 +10,7 @@ async function hasAttributeTables(): Promise<boolean> {
     SELECT (to_regclass('pat_attributes') IS NOT NULL
         AND to_regclass('pat_attribute_values') IS NOT NULL
         AND to_regclass('pat_attribute_groups') IS NOT NULL
+        AND to_regclass('pat_product_attributes') IS NOT NULL
         AND to_regclass('pat_product_values') IS NOT NULL) AS "present"
   `
   return rows[0]?.present === true
@@ -37,6 +38,19 @@ export async function readAttributeValues(productIds: string[], attributeIds: st
 
   for (let start = 0; start < productIds.length; start += BATCH) {
     const batch = productIds.slice(start, start + BATCH)
+    // The name each product's page shows an attribute under, where it differs.
+    const names = await prisma.$queryRaw<Array<{ product_id: string; attribute_id: string; name: string }>>`
+      SELECT "product_id", "attribute_id", MIN(BTRIM("name_override")) AS "name"
+      FROM "pat_product_attributes"
+      WHERE "product_id" IN (${Prisma.join(batch)}) AND "attribute_id" IN (${Prisma.join(attributeIds)})
+        AND BTRIM(COALESCE("name_override", '')) <> ''
+      GROUP BY "product_id", "attribute_id"
+    `
+    for (const row of names) {
+      const byAttribute = out.get(row.product_id) ?? new Map()
+      out.set(row.product_id, byAttribute)
+      byAttribute.set(row.attribute_id, { label: row.name, values: [], renamed: true })
+    }
     const rows = await prisma.$queryRaw<Array<{ product_id: string; attribute_id: string; name: string; label: string }>>`
       SELECT pv."product_id", av."attribute_id", a."name", av."label"
       FROM "pat_product_values" pv
